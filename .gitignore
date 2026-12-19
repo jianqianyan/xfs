@@ -1,0 +1,7 @@
+node_modules/
+*.exe
+dist/
+out/
+release/
+bridge/package/
+*.tgz

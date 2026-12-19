@@ -1,0 +1,85 @@
+{
+  "name": "terminal-console",
+  "private": true,
+  "version": "0.1.2",
+  "main": "out/main.js",
+  "scripts": {
+    "build": "vue-tsc --noEmit && tsc -p desktop && vite build",
+    "start": "npm run build && electron .",
+    "dev": "npm start",
+    "test": "tsx --test tests/devices.test.ts",
+    "pack": "npm run build && electron-builder --win --dir",
+    "start:xfs": "npm run build && electron . --xfs",
+    "test:x86": "tsc -p desktop && cd bridge && package\\bin\\node.exe check.cjs",
+    "start:grg": "npm run build && electron . --direct",
+    "installer": "npm run build && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "electron": "45.8.2",
+    "electron-builder": "^26.18.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "vue-tsc": "^3.4.3"
+  },
+  "dependencies": {
+    "koffi": "^3.5.1",
+    "pinia": "^3.0.4",
+    "vue": "^3.5.48"
+  },
+  "build": {
+    "appId": "local.i64p.console",
+    "files": [
+      "out/*.js",
+      "dist/**"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "signAndEditExecutable": false,
+      "executableName": "terminal-console"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "npmRebuild": false,
+    "extraResources": [
+      {
+        "from": "bridge",
+        "to": "bridge",
+        "filter": [
+          "package/bin/node.exe",
+          "ffi/node_modules/**/*",
+          "direct.cjs",
+          "methods.cjs"
+        ]
+      },
+      {
+        "from": "out/worker.js",
+        "to": "bridge/worker.js"
+      }
+    ],
+    "extraFiles": [
+      "Start-XFS.cmd",
+      "Start-GRG.cmd",
+      "Start-Mock.cmd",
+      "使用说明.txt"
+    ],
+    "productName": "I64P 设备调试台",
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": false,
+      "installerLanguages": [
+        "zh_CN",
+        "en_US"
+      ],
+      "artifactName": "GRG-I64P-Setup-${version}-x64.exe"
+    }
+  }
+}
