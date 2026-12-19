@@ -1,6 +1,6 @@
 # I64P 自助服务系统
 
-在 Windows x64 开发。默认打开业务首页，尚未接入实际办理事项。设备测试页集中维护模拟、XFS 和厂商直检功能。测试页没有权限控制，仅供开发联调。
+在 Windows x64 开发。默认打开业务首页，尚未接入实际办理事项。设备测试页和业务页共用厂商直连 Hook。测试页没有权限控制，仅供开发联调。
 
 ## 恢复开发环境
 
@@ -22,12 +22,12 @@ npm.cmd start
 ## 开发和测试
 
 - 业务首页在 `src/BusinessHome.vue`，主导航在 `src/App.vue`。
-- 设备测试页在 `src/DeviceTest.vue`，测试状态由 `src/store.ts` 维护。
-- `npm test` 运行服务测试，`npm run test:x86` 验证 32 位数据结构和资源释放。
+- 设备测试页在 `src/DeviceTest.vue`，设备方法和状态由 `src/hooks/useGrg.ts` 维护。
+- `npm test` 运行服务测试，`npm run test:x86` 验证 32 位 FFI 和方法分发。
 - `npm run test:navigation` 使用隐藏窗口检查导航。需要本机已安装广电运通驱动，测试会加载驱动。
 - `npm run installer` 构建 Windows x64 离线安装程序到 release 目录。
 
-设置 DEVICE_MODE 或使用 --direct、--mock、--xfs 启动参数可直达设备测试页。手动方法测试的限制见使用说明.txt。不要将模拟数据或驱动加载结果当成业务办理结果。
+使用 npm run start:grg 直达设备测试。默认启动业务首页。0.5.0 仅提供厂商驱动直连，旧版可在本地提交 d1c854e 中查看。
 
 ## 真机测试
 

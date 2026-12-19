@@ -1,38 +1,20 @@
 import {contextBridge,ipcRenderer} from 'electron'
-import type {Terminal} from './service'
-const api:Terminal={
-  printTest:()=>ipcRenderer.invoke('printTest'),
-  snapshot:(mode?:string)=>ipcRenderer.invoke('snapshot',mode),
-  execute:id=>ipcRenderer.invoke('execute',id),
-  methods:id=>ipcRenderer.invoke('methods',id),
-  status:(id,name,op)=>ipcRenderer.invoke('status',id,name,op),
-  fault:(id,value)=>ipcRenderer.invoke('fault',id,value)
-}
-contextBridge.exposeInMainWorld('terminal',{...api,ready:()=>ipcRenderer.send('ready')})
+import type {DeviceApi,GrgApi} from './devices'
 
-// The sandboxed preload only imports Electron at runtime.
-export type GrgResponse={
-  device:number; action:string; mode:string; elapsedMs:number
-} & ({responded:true;data:any}|{responded:false;error:string})
-function method(id:number,action:string){
-  return (logicalName?:string):Promise<GrgResponse>=>ipcRenderer.invoke('grg:call',id,action,logicalName)
-}
-function common(id:number){
+// Keep the sandboxed preload self-contained. The main process validates every call.
+function device(id:number):DeviceApi{
   return {
-    offline:method(id,'offline'),restore:method(id,'restore'),
-    inspect:method(id,'inspect'),open:method(id,'open'),close:method(id,'close'),
-    version:method(id,'version'),status:method(id,'status'),
-    xfsStatus:method(id,'xfsStatus'),capabilities:method(id,'capabilities')
+    inspect:()=>ipcRenderer.invoke('grg:call',id,'inspect'),
+    open:()=>ipcRenderer.invoke('grg:call',id,'open'),
+    version:()=>ipcRenderer.invoke('grg:call',id,'version'),
+    status:()=>ipcRenderer.invoke('grg:call',id,'status'),
+    close:()=>ipcRenderer.invoke('grg:call',id,'close')
   }
 }
-const grg={
-  idCard:{...common(0),read:method(0,'read')},
-  icCard:{...common(1),read:method(1,'read')},
-  scanner:{...common(2),scan:method(2,'scan')},
-  printer:{...common(3),printTest:method(3,'printTest')},
-  sensors:common(4),
+const grg:GrgApi={
+  idCard:device(0),icCard:device(1),scanner:device(2),printer:device(3),sensors:device(4),
   release:()=>ipcRenderer.invoke('grg:release')
 }
-export type GrgApi=typeof grg
-declare global {interface Window {grg:GrgApi}}
+declare global {interface Window {grg:GrgApi;terminal:{ready():void}}}
 contextBridge.exposeInMainWorld('grg',grg)
+contextBridge.exposeInMainWorld('terminal',{ready:()=>ipcRenderer.send('ready')})

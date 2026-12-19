@@ -2,18 +2,18 @@
 import {onMounted,ref} from 'vue'
 import BusinessHome from './BusinessHome.vue'
 import DeviceTest from './DeviceTest.vue'
-import {useConsole} from './store'
+import {grgBusy} from './hooks/useGrg'
 
 const testing=ref(location.hash==='#test')
-const store=useConsole()
+
 onMounted(()=>{ if(!testing.value)window.terminal.ready() })
 </script>
 <template>
   <header class="topbar">
     <div class="brand"><b>I64P</b> 自助服务系统</div>
     <nav aria-label="主导航">
-      <button :aria-pressed="!testing" :disabled="store.busy" @click="testing=false">业务首页</button>
-      <button :aria-pressed="testing" :disabled="store.busy" @click="testing=true">设备测试</button>
+      <button :aria-pressed="!testing" :disabled="grgBusy" @click="testing=false">业务首页</button>
+      <button :aria-pressed="testing" :disabled="grgBusy" @click="testing=true">设备测试</button>
     </nav>
   </header>
   <BusinessHome v-if="!testing"/>

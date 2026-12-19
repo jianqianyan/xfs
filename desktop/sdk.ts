@@ -1,17 +1,7 @@
 import {fork,type ChildProcess} from 'node:child_process'
-import path from 'node:path'
-import {drivers,direct,probe} from './bridge'
-import {profiles} from './registry'
-
-export type NativeAction='open'|'close'|'version'|'status'
-export interface NativeResult{
-  name:string
-  logical:string
-  action:NativeAction
-  opened:boolean
-  calls:{key:string;rc:boolean|number|string;errorWords?:number[];version?:string;outputWritten?:boolean}[]
-}
-export function createSdk(print:()=>Promise<string>){
+import {cwd,execPath,worker,direct} from './bridge'
+import {devices,type NativeAction,type NativeResult} from './devices'
+export function createSdk(){
   const children=new Map<number,ChildProcess>()
   let running=false
   function release(id:number){
@@ -25,10 +15,9 @@ export function createSdk(print:()=>Promise<string>){
     if(child&&op==='open')return {opened:true,calls:[],message:'实例已打开，继续复用'}
     if(!child){
       if(op==='close')return {opened:false,calls:[],message:'当前没有打开的实例'}
-      const root=process.versions.electron&&__dirname.includes('app.asar')?process.resourcesPath:path.resolve(__dirname,'..')
-      const cwd=path.join(root,'bridge')
-      child=fork(path.join(cwd,'direct.cjs'),[drivers[id===0?1:id],'--session',id===1?'ICCardReader':''],{
-        cwd,execPath:path.join(cwd,'package/bin/node.exe'),execArgv:[],silent:true,windowsHide:true
+      const {driver,logical}=devices[id]
+      child=fork(worker,[driver,'--session',logical],{
+        cwd,execPath,execArgv:[],silent:true,windowsHide:true
       })
       children.set(id,child)
       child.stdout?.resume()
@@ -63,22 +52,15 @@ export function createSdk(print:()=>Promise<string>){
       return data
     }catch(error){release(id);throw error}
   }
-  async function call(id:number,action:string,alias?:string){
-    if(!Number.isInteger(id)||!profiles[id])throw Error('未知设备')
+  async function call(id:number,action:string){
+    if(!Number.isInteger(id)||!devices[id])throw Error('未知设备')
     if(running)throw Error('设备操作执行中，请稍后再试')
     running=true
     try{
-      const logical=alias??profiles[id][1].split(' ')[0]
-      if(['read','scan','xfsStatus','capabilities','printTest'].includes(action)&&
-          (children.has(id)||(id<2&&children.has(1-id))))throw Error('请先关闭该设备的直连实例')
-      switch(action){
-        case 'open':case 'close':case 'version':case 'status':return await native(id,action)
-        case 'inspect':return await direct(id)
-        case 'xfsStatus':return await probe(id,logical,'status')
-        case 'capabilities':return await probe(id,logical,'caps')
-        case 'read':if(id===0||id===1)return await probe(id,logical,'read');break
-        case 'scan':if(id===2)return await probe(id,logical,'read');break
-        case 'printTest':if(id===3)return await print();break
+      if(action==='inspect')return await direct(id)
+      if(action==='open'||action==='close'||action==='version'||action==='status'){
+        if(action!=='close'&&id<2&&children.has(1-id))throw Error('身份证和 IC 卡共用 RFIDCDev，请先关闭另一实例')
+        return await native(id,action)
       }
       throw Error('该设备不支持此操作')
     }finally{running=false}

@@ -1,51 +1,77 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createService} from '../desktop/service'
-import {match} from '../desktop/registry'
-test('provider mapping',()=>{
-  assert.deepEqual(match('HKEY_USERS\\XFS\\LOGICAL_SERVICES\\bcr\n Provider REG_SZ GrgSp_PhyBcrScanner\n').flatMap(d=>d.found),['BCR'])
-})
-test('mock operations and recovery',async()=>{
-  const api=createService('mock')
-  await api.fault(0,true)
-  const pending=api.execute(0)
-  await assert.rejects(api.execute(0),/忙/)
-  await assert.rejects(pending,/离线/)
-  await api.fault(0,false)
-  for(let i=0;i<5;i++) assert.ok(await api.execute(i))
-  await assert.rejects(api.execute(-1))
-})
-test('no simulated data in XFS mode',async()=>{
-  const api=createService('xfs')
-  await assert.rejects(api.execute(0))
-  await assert.rejects(api.fault(0,true))
-  assert.throws(()=>createService('other'))
-})
-test('direct mode never simulates hardware',async()=>{
-  const api=createService('direct')
-  await assert.rejects(api.execute(1))
-  await assert.rejects(api.fault(2,true))
-  await assert.rejects(api.status(0,'IDCARDREADER'))
-})
-test('method probes reject invalid devices and non-direct modes',async()=>{
-  for(const mode of ['mock','xfs']) await assert.rejects(createService(mode).methods(0))
-  for(const id of [-1,5,0.5]) await assert.rejects(createService('direct').methods(id))
-})
-test('reject unknown XFS actions, unsupported reads and mismatched aliases',async()=>{
-  const api=createService('xfs')
-  await assert.rejects(api.status(0,'IDCARDREADER','other'),/无效/)
-  await assert.rejects(api.status(4,'SIU','read'),/无效/)
-  await assert.rejects(api.status(0,'BCR','read'),/无效/)
+import {createSdk} from '../desktop/sdk'
+import {createGrgController} from '../src/hooks/useGrg'
+import {devices,operations,type GrgApi} from '../desktop/devices'
+
+test('direct entry rejects unknown operations and never falls back',async()=>{
+  const sdk=createSdk()
+  for(const action of ['read','scan','printTest','xfsStatus','capabilities','execute','unknown']){
+    await assert.rejects(sdk.call(0,action),/不支持/)
+  }
+  await assert.rejects(sdk.call(-1,'open'),/未知设备/)
+  const closed=await sdk.call(2,'close')
+  assert.deepEqual('calls' in closed&&closed.calls,[])
+  sdk.dispose()
 })
 
-import {createSdk} from '../desktop/sdk'
-test('named device calls enforce device-specific actions',async()=>{
-  const sdk=createSdk(async()=>'test dialog')
-  for(const [id,action] of [[-1,'status'],[0,'scan'],[4,'read'],[1,'printTest'],[2,'unknown']] as const){
-    await assert.rejects(sdk.call(id,action))
-  }
-  assert.equal(await sdk.call(3,'printTest'),'test dialog')
-  assert.equal((await sdk.call(2,'close')).opened,false)
-  await assert.rejects(sdk.call(2,'scan','IDCARDREADER'))
-  sdk.dispose()
+function fixture(){
+  let running=false
+  const calls:string[]=[]
+  const deviceApis=Object.fromEntries(devices.map(({key})=>[key,Object.fromEntries(operations.map(op=>[op,async()=>{
+    if(running)throw Error('concurrent request')
+    running=true
+    calls.push(key+'.'+op)
+    await new Promise(resolve=>setTimeout(resolve,1))
+    running=false
+    if(key==='idCard'&&op==='version')throw Error('test error')
+    return {responded:true,action:op,device:key,mode:'direct',elapsedMs:1,data:op==='inspect'?{version:'1.0'}:{opened:op==='open',calls:[]}}
+  }]))]))
+  const api={...deviceApis,release:async()=>{calls.push('release')}} as GrgApi
+  return {api,calls}
+}
+
+test('hook serializes five devices, exposes typed responses and recovers from errors',async()=>{
+  const {api,calls}=fixture()
+  const grg=createGrgController(api)
+  const reports=await grg.inspectAll()
+  assert.equal(reports.length,5)
+  assert.equal(reports[0].responded&&reports[0].data.version,'1.0')
+  const batch=grg.checkAll()
+  assert.equal(grg.busy.value,true)
+  const values=await batch
+  assert.equal(values.length,10)
+  assert.equal(values.filter(r=>!r.responded).length,1)
+  assert.equal(grg.busy.value,false)
+  assert.equal(calls.length,15)
+  assert.equal(grg.results['idCard.version'].responded,false)
+  await grg.scanner.open()
+  assert.equal(grg.scanner.isOpen.value,true)
+  await grg.scanner.close()
+  assert.equal(grg.scanner.isOpen.value,false)
+  await Promise.all([grg.printer.open(),grg.release()])
+  assert.equal(grg.printer.isOpen.value,false)
+  assert.equal(calls.at(-1),'release')
+  grg.clear()
+  assert.equal(grg.logs.value.length,0)
+  assert.deepEqual(Object.keys(grg.results),[])
+})
+
+test('shared hook disposes only after the last Vue scope closes',async()=>{
+  const {effectScope}=await import('vue')
+  const {api,calls}=fixture()
+  Object.defineProperty(globalThis,'window',{value:{grg:api},configurable:true})
+  const {useGrg}=await import('../src/hooks/useGrg')
+  const first=effectScope(),second=effectScope()
+  try{
+    const hook=first.run(useGrg)!
+    assert.equal(hook,second.run(useGrg))
+    await hook.scanner.open()
+    first.stop()
+    assert.equal(calls.length,1)
+    second.stop()
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(calls.at(-1),'release')
+    assert.equal(hook.scanner.isOpen.value,false)
+  }finally{first.stop();second.stop();Reflect.deleteProperty(globalThis,'window')}
 })

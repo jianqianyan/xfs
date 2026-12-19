@@ -1,21 +1,25 @@
 // Run on an idle development workstation with the matching GRG DLLs.
-const {createService}=require('../out/service')
+const {createSdk}=require('../out/sdk')
+const {devices}=require('../out/devices')
 const fs=require('node:fs')
 async function run(){
-  const service=createService('direct')
-  const snapshot=await service.snapshot()
+  const sdk=createSdk()
   const modules=new Map()
   const attempts=[]
-  for(const device of snapshot.devices){
-    const report=device.report
-    if(report.error)throw Error(report.error)
-    for(const part of [report,...report.components]){
-      const dll=part.name||part.lib
-      modules.set(dll,{dll,version:part.version,entries:part.symbols.entries})
+  try{
+    for(const [id,device] of devices.entries()){
+      const report=await sdk.call(id,'inspect')
+      const dll=report.name
+      modules.set(dll,{dll,version:report.version,msxfs:report.msxfs,entries:report.symbols.entries})
+      const calls=[]
+      for(const action of ['open','version','status','close']){
+        const value=await sdk.call(id,action)
+        if(value.calls.length!==1)throw Error(device.key+' '+action+' did not return exactly one call')
+        calls.push(...value.calls)
+      }
+      attempts.push({device:device.label,dll,logical:device.logical,calls})
     }
-    const test=await service.methods(device.id)
-    attempts.push({device:device.name,dll:test.name,logical:test.logical,calls:[...report.automatic,...test.calls]})
-  }
+  }finally{sdk.dispose()}
   const list=[...modules.values()]
   const counts={modules:list.length,named:0,resolved:0,called:0}
   for(const mod of list){
@@ -29,11 +33,10 @@ async function run(){
     }
     if(calls.size)throw Error('Unexpected method '+[...calls])
   }
-  const xfs=await createService('xfs').snapshot()
-  const result={time:new Date(),scope:'开发机检测，调用返回不等于业务成功',counts,xfs:xfs.diagnostic,attempts,modules:list}
+  const result={time:new Date(),scope:'开发机检测，调用返回不等于业务成功',counts,mode:"direct",attempts,modules:list}
   fs.mkdirSync('release',{recursive:true})
   fs.writeFileSync('release/GRG-'+require('../package.json').version+'-report.json',JSON.stringify(result,null,2))
-  console.log(counts,xfs.diagnostic)
+  console.log(counts)
   for(const attempt of attempts)console.log(attempt.logical,attempt.calls.map(c=>c.key+'='+c.rc).join(', '))
   if(counts.named!==counts.resolved)process.exitCode=1
 }

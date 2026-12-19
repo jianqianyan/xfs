@@ -1,7 +1,7 @@
 {
   "name": "terminal-console",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "main": "out/main.js",
   "scripts": {
     "build": "vue-tsc --noEmit && tsc -p desktop && vite build",
@@ -9,7 +9,6 @@
     "dev": "npm start",
     "test": "tsx --test tests/devices.test.ts",
     "pack": "npm run build && electron-builder --win --dir",
-    "start:xfs": "npm run build && electron . --xfs",
     "test:x86": "tsc -p desktop && cd bridge && package\\bin\\node.exe check.cjs",
     "start:grg": "npm run build && electron . --direct",
     "installer": "npm run build && electron-builder --win nsis --x64",
@@ -34,7 +33,12 @@
   "build": {
     "appId": "local.i64p.console",
     "files": [
-      "out/*.js",
+      "out/main.js",
+      "out/preload.js",
+      "out/sdk.js",
+      "out/devices.js",
+      "out/bridge.js",
+      "out/smoke.js",
       "dist/**"
     ],
     "directories": {
@@ -57,21 +61,12 @@
           "methods.cjs",
           "exports.cjs"
         ]
-      },
-      {
-        "from": "out/worker.js",
-        "to": "bridge/worker.js"
-      },
-      {
-        "from": "out/readResult.js",
-        "to": "bridge/readResult.js"
       }
     ],
     "extraFiles": [
-      "Start-XFS.cmd",
       "Start-GRG.cmd",
-      "Start-Mock.cmd",
-      "使用说明.txt"
+      "使用说明.txt",
+      "JS-API.md"
     ],
     "productName": "I64P 自助服务系统",
     "nsis": {
