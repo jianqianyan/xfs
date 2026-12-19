@@ -1,7 +1,7 @@
 {
   "name": "terminal-console",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.2.0",
   "main": "out/main.js",
   "scripts": {
     "build": "vue-tsc --noEmit && tsc -p desktop && vite build",
@@ -12,7 +12,8 @@
     "start:xfs": "npm run build && electron . --xfs",
     "test:x86": "tsc -p desktop && cd bridge && package\\bin\\node.exe check.cjs",
     "start:grg": "npm run build && electron . --direct",
-    "installer": "npm run build && electron-builder --win nsis --x64"
+    "installer": "npm run build && electron-builder --win nsis --x64",
+    "test:navigation": "npm run build && electron . --smoke --navigation"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
@@ -66,7 +67,7 @@
       "Start-Mock.cmd",
       "使用说明.txt"
     ],
-    "productName": "I64P 设备调试台",
+    "productName": "I64P 自助服务系统",
     "nsis": {
       "oneClick": false,
       "perMachine": false,

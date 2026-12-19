@@ -17,6 +17,12 @@ export const useConsole=defineStore('devices',()=>{
   }
   async function load(){data.value=await window.terminal.snapshot()}
   const refresh=()=>run(async()=>{await load();return data.value?.mode==='direct'?'驱动已加载 '+data.value.devices.filter(d=>d.report?.names).length+'/5，未验证实际硬件操作':'已刷新设备配置'})
+  const switchMode=(mode:string)=>run(async()=>{
+    data.value=undefined
+    logs.value=[]
+    data.value=await window.terminal.snapshot(mode)
+    return '已切换测试环境，模拟状态已重置'
+  })
   const execute=(id:number)=>run(async()=>data.value!.devices[id].action+'   '+JSON.stringify(await window.terminal.execute(id)))
   const toggle=(id:number)=>run(async()=>{
     const device=data.value!.devices[id]
@@ -34,5 +40,5 @@ export const useConsole=defineStore('devices',()=>{
       return d.name+' · '+result.calls.map((c:{key:string,rc:unknown})=>c.key+'='+c.rc).join(' / ')
     }catch(e){d.report.test={error:String(e)};throw e}
   })
-  return {methods,status,data,logs,busy,refresh,execute,toggle}
+  return {switchMode,methods,status,data,logs,busy,refresh,execute,toggle}
 })

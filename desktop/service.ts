@@ -61,4 +61,5 @@ export function createService(mode=process.env.DEVICE_MODE ?? 'mock'){
     }
   }
 }
-export type Terminal=ReturnType<typeof createService>
+type Service=ReturnType<typeof createService>
+export type Terminal=Omit<Service,'snapshot'> & {snapshot(mode?:string):ReturnType<Service['snapshot']>}

@@ -1,23 +1,40 @@
 import {app,BrowserWindow,ipcMain} from 'electron'
 import path from 'node:path'
 import {createService} from './service'
-const service=createService(process.argv.includes('--xfs')?'xfs':process.argv.includes('--direct')?'direct':process.argv.includes('--mock')?'mock':process.env.DEVICE_MODE??(app.isPackaged?'direct':'mock'))
+const launchMode=['direct','mock','xfs'].find(mode=>process.argv.includes('--'+mode))
+  ?? (process.argv.includes('--verify-grg')?'direct':process.env.DEVICE_MODE)
+let service=createService(launchMode??(app.isPackaged?'direct':'mock'))
 app.whenReady().then(async()=>{
   const smoke=process.argv.includes('--smoke')
   const win=new BrowserWindow({show:!smoke,width:1140,height:820,minWidth:900,minHeight:680,autoHideMenuBar:true,
     webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,preload:path.join(__dirname,'preload.js')}})
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',event=>event.preventDefault())
-  ipcMain.handle('snapshot',()=>service.snapshot())
+  ipcMain.handle('snapshot',async(_,mode?:string)=>{
+    if(mode!==undefined) service=createService(mode)
+    return service.snapshot()
+  })
   ipcMain.handle('execute',(_,id)=>service.execute(id))
   ipcMain.handle('methods',(_,id)=>service.methods(id))
   ipcMain.handle('status',(_,id,name)=>service.status(id,name))
   ipcMain.handle('fault',(_,id,value)=>service.fault(id,value))
   if(smoke){
     setTimeout(()=>app.exit(1),55000)
-    ipcMain.once('ready',async()=>{const count=await win.webContents.executeJavaScript("document.querySelectorAll('article details').length");app.exit(process.argv.includes('--verify-grg')&&count!==5?2:0)})
+    ipcMain.once('ready',async()=>{
+      if(process.argv.includes('--navigation')){
+        try{
+          const {checkNavigation}=await import('./smoke')
+          await checkNavigation(win.webContents)
+          app.exit(0)
+        }catch(error){console.error(error);app.exit(3)}
+        return
+      }
+      const selector=!launchMode?'#business-home':process.argv.includes('--verify-grg')?'article details':'article'
+      const count=await win.webContents.executeJavaScript('document.querySelectorAll('+JSON.stringify(selector)+').length')
+      app.exit(count===(launchMode?5:1)?0:2)
+    })
   }
-  await win.loadFile(path.join(__dirname,'../dist/index.html'))
+  await win.loadFile(path.join(__dirname,'../dist/index.html'),{hash:launchMode?'test':'home'})
 })
 app.on('window-all-closed',()=>app.quit())
 
