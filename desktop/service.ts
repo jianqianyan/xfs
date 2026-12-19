@@ -14,6 +14,7 @@ export function createService(mode=process.env.DEVICE_MODE ?? 'mock'){
     if(busy.has(id)) throw Error('设备忙')
   }
   return {
+    mode,
     async snapshot(){
       const results:Record<number,any>={}
       if(mode==='direct'){
@@ -32,10 +33,10 @@ export function createService(mode=process.env.DEVICE_MODE ?? 'mock'){
       busy.add(id)
       try{return await direct(id,true)}finally{busy.delete(id)}
     },
-    async status(id:number,name:string){
+    async status(id:number,name:string,operation='status'){
       if(mode!=='xfs'||busy.size)throw Error('当前不可查询')
       busy.add(id)
-      try{return await probe(id,name)}finally{busy.delete(id)}
+      try{return await probe(id,name,operation)}finally{busy.delete(id)}
     },
     async fault(id:number,enabled:boolean){
       validate(id)
@@ -62,4 +63,4 @@ export function createService(mode=process.env.DEVICE_MODE ?? 'mock'){
   }
 }
 type Service=ReturnType<typeof createService>
-export type Terminal=Omit<Service,'snapshot'> & {snapshot(mode?:string):ReturnType<Service['snapshot']>}
+export type Terminal=Omit<Service,'snapshot'|'mode'> & {printTest():Promise<string>;snapshot(mode?:string):ReturnType<Service['snapshot']>}

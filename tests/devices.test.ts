@@ -31,3 +31,9 @@ test('method probes reject invalid devices and non-direct modes',async()=>{
   for(const mode of ['mock','xfs']) await assert.rejects(createService(mode).methods(0))
   for(const id of [-1,5,0.5]) await assert.rejects(createService('direct').methods(id))
 })
+test('reject unknown XFS actions, unsupported reads and mismatched aliases',async()=>{
+  const api=createService('xfs')
+  await assert.rejects(api.status(0,'IDCARDREADER','other'),/无效/)
+  await assert.rejects(api.status(4,'SIU','read'),/无效/)
+  await assert.rejects(api.status(0,'BCR','read'),/无效/)
+})

@@ -30,7 +30,17 @@ export const useConsole=defineStore('devices',()=>{
     await load()
     return device.name+(device.fault?' 已恢复':' 已模拟离线')
   })
-  const status=(id:number,name:string)=>run(async()=>name+' '+JSON.stringify(await window.terminal.status(id,name)))
+  const pending=ref('')
+  const status=(id:number,name:string,op='status')=>run(async()=>{
+    pending.value=op==='read'?name+' 等待测试卡或条码，读取超时 15 秒':name+' 查询中'
+    try{return name+' '+op+' '+JSON.stringify(await window.terminal.status(id,name,op))}
+    finally{pending.value=''}
+  })
+  const printTest=()=>run(()=>window.terminal.printTest())
+  const batch=async()=>{
+    if(busy.value||data.value?.mode!=='direct')return
+    for(const device of data.value.devices)await methods(device.id)
+  }
   const methods=(id:number)=>run(async()=>{
     const d=data.value!.devices[id]
     d.report.test=undefined
@@ -40,5 +50,5 @@ export const useConsole=defineStore('devices',()=>{
       return d.name+' · '+result.calls.map((c:{key:string,rc:unknown})=>c.key+'='+c.rc).join(' / ')
     }catch(e){d.report.test={error:String(e)};throw e}
   })
-  return {switchMode,methods,status,data,logs,busy,refresh,execute,toggle}
+  return {pending,printTest,batch,switchMode,methods,status,data,logs,busy,refresh,execute,toggle}
 })

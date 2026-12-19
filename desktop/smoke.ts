@@ -18,6 +18,11 @@ export async function checkNavigation(web:WebContents){
     for(const [index,selector] of [[3,'article button.primary'],[2,'article select'],[1,'article details']]){
       click('.modes button:nth-child('+index+')')
       await wait(()=>el('.modes button:nth-child('+index+')').getAttribute('aria-pressed')==='true' && document.querySelectorAll(selector).length===5&&!el('.modes button').disabled)
+      if(index===2&&document.querySelectorAll('article .found button').length!==13)throw Error('Missing XFS actions')
+      if(index===1){
+        click('.tools button.primary')
+        await wait(()=>document.querySelectorAll('article .method-result').length>=19&&document.querySelectorAll('article .method-group').length===5&&!el('.modes button').disabled)
+      }
       if(index===3){
         click('article button.primary')
         await wait(()=>el('pre').textContent.includes('MOCK-ID-001'))

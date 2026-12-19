@@ -38,18 +38,23 @@ function inspect(name){
   const h=load(file,null,0xd00)
   if(!h)throw Error('驱动加载失败，请检查 32 位依赖与 Dunite')
   try{
+    const inventory=require('./exports.cjs')
+    const symbols=inventory(file,key=>lookup(h,key))
     const names=targets[name]
     for(const n of names)if(!lookup(h,n))throw Error('缺少接口 '+n)
+    const automatic=[]
     let detail=identity?'身份证 SP 插件已加载，未验证实际读证':'仅验证加载与接口定位'
     if(name==='BarcodeScannerDev'&&hash==='af550b1a79fd10cb5accef3eb6450e8feba09172ee83127b33aaf54bc58f5911'){
       const out=Buffer.alloc(65536)
       const rc=k.call(lookup(h,'iGetVersion'),k.proto('int32_t __stdcall ScannerVersion(void *)'),out)
       if(rc!==0||out.indexOf(0)<=0)throw Error('iGetVersion 返回 '+rc)
+      automatic.push({key:'iGetVersion',rc})
       detail='iGetVersion 返回 '+out.toString('utf8',0,Math.min(128,out.indexOf(0)))
     }
     if(name==='SysPrinterDev'&&hash==='1ff82e271d46bf6a62f1a593984219700a847ce2506a3c4a17828534a93e03c4'){
       const rc=k.call(lookup(h,'iGetDllVersion'),k.proto('int32_t __stdcall PrinterVersion(void *,void *)'),null,null)
       if(rc!==2721)throw Error('iGetDllVersion 返回 '+rc)
+      automatic.push({key:'iGetDllVersion',rc,guardOnly:true})
       detail='空参数检查返回 2721（符合预期）'
     }
     const labels={RFIDCDev:process.argv[4]==='ICCardReader'?'ICCardReader':'IDCARDREADER',BarcodeScannerDev:'BCR',IOSignalCtrBoardDev:'SIU',SysPrinterDev:'A4Printer'}
@@ -69,11 +74,11 @@ function inspect(name){
         if(!mod)throw Error('未加载 '+lib)
         try{
           for(const symbol of exports)if(!lookup(mod,symbol))throw Error(lib+' 缺少 '+symbol)
-          components.push({lib,version:version(location),exports})
+          components.push({lib,version:version(location),exports,symbols:inventory(location,key=>lookup(mod,key))})
         }finally{kernel.func('int __stdcall FreeLibrary(void *)')(mod)}
       }
     }
-    return {name,file,hash,components,version:version(file),names,detail,msxfs:!!moduleHandle('msxfs.dll')}
+    return {name,file,hash,automatic,symbols,components,version:version(file),names,detail,msxfs:!!moduleHandle('msxfs.dll')}
   }finally{kernel.func('int __stdcall FreeLibrary(void *)')(h)}
 }
 try{console.log(JSON.stringify(inspect(process.argv[2])))}

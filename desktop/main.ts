@@ -1,4 +1,5 @@
 import {app,BrowserWindow,ipcMain} from 'electron'
+import {testPage} from './print'
 import path from 'node:path'
 import {createService} from './service'
 const launchMode=['direct','mock','xfs'].find(mode=>process.argv.includes('--'+mode))
@@ -14,9 +15,15 @@ app.whenReady().then(async()=>{
     if(mode!==undefined) service=createService(mode)
     return service.snapshot()
   })
+  let printing=false
+  ipcMain.handle('printTest',async(event)=>{
+    if(event.sender!==win.webContents||printing||service.mode==='mock')throw Error('无法启动系统打印')
+    printing=true
+    try{return await testPage(win)}finally{printing=false}
+  })
   ipcMain.handle('execute',(_,id)=>service.execute(id))
   ipcMain.handle('methods',(_,id)=>service.methods(id))
-  ipcMain.handle('status',(_,id,name)=>service.status(id,name))
+  ipcMain.handle('status',(_,id,name,op)=>service.status(id,name,op))
   ipcMain.handle('fault',(_,id,value)=>service.fault(id,value))
   if(smoke){
     setTimeout(()=>app.exit(1),55000)

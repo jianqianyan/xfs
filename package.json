@@ -1,7 +1,7 @@
 {
   "name": "terminal-console",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "main": "out/main.js",
   "scripts": {
     "build": "vue-tsc --noEmit && tsc -p desktop && vite build",
@@ -13,7 +13,8 @@
     "test:x86": "tsc -p desktop && cd bridge && package\\bin\\node.exe check.cjs",
     "start:grg": "npm run build && electron . --direct",
     "installer": "npm run build && electron-builder --win nsis --x64",
-    "test:navigation": "npm run build && electron . --smoke --navigation"
+    "test:navigation": "npm run build && electron . --smoke --navigation",
+    "test:drivers": "tsc -p desktop && node tests/local-report.cjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
@@ -53,12 +54,17 @@
           "package/bin/node.exe",
           "ffi/node_modules/**/*",
           "direct.cjs",
-          "methods.cjs"
+          "methods.cjs",
+          "exports.cjs"
         ]
       },
       {
         "from": "out/worker.js",
         "to": "bridge/worker.js"
+      },
+      {
+        "from": "out/readResult.js",
+        "to": "bridge/readResult.js"
       }
     ],
     "extraFiles": [

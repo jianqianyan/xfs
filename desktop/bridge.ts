@@ -3,16 +3,17 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {profiles} from './registry'
 const run=promisify(execFile)
-export async function probe(id?:number,name?:string){
+export async function probe(id?:number,name?:string,operation='status'){
+  if(!['status','caps','read'].includes(operation)||operation==='read'&&![0,1,2].includes(id??-1))throw Error('无效的 XFS 操作')
   const packaged=process.versions.electron && __dirname.includes('app.asar')
   const root=packaged?process.resourcesPath:path.resolve(__dirname,'..')
   const cwd=path.join(root,'bridge')
   const args=[path.join(root,packaged?'bridge':'out','worker.js')]
   if(id!==undefined){
     if(!Number.isInteger(id)||!name||!profiles[id]?.[1].split(' ').includes(name))throw Error('无效设备')
-    args.push(name,String([201,201,1501,101,801][id]))
+    args.push(name,String([201,201,1501,101,801][id]),operation,String(id))
   }
-  const {stdout}=await run(path.join(cwd,'package/bin/node.exe'),args,{cwd,windowsHide:true,timeout:20000})
+  const {stdout}=await run(path.join(cwd,'package/bin/node.exe'),args,{cwd,windowsHide:true,timeout:operation==='read'?30000:20000})
   const response=JSON.parse(stdout.trim().split('\n').pop()!)
   if(response.error)throw Error(response.error)
   return response.value
