@@ -32,7 +32,7 @@ async function run(){
   const xfs=await createService('xfs').snapshot()
   const result={time:new Date(),scope:'开发机检测，调用返回不等于业务成功',counts,xfs:xfs.diagnostic,attempts,modules:list}
   fs.mkdirSync('release',{recursive:true})
-  fs.writeFileSync('release/GRG-0.3.0-report.json',JSON.stringify(result,null,2))
+  fs.writeFileSync('release/GRG-'+require('../package.json').version+'-report.json',JSON.stringify(result,null,2))
   console.log(counts,xfs.diagnostic)
   for(const attempt of attempts)console.log(attempt.logical,attempt.calls.map(c=>c.key+'='+c.rc).join(', '))
   if(counts.named!==counts.resolved)process.exitCode=1

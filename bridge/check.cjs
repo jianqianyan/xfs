@@ -73,3 +73,13 @@ result.writeUInt32LE(address(sensors),30)
 api.WFSGetInfo=(h,c,info,t,out)=>{assert.equal(c,802);out.writeUInt32LE(address(result));return 0}
 assert.equal(query(api,'SIU',801,'caps',4).sensorCapabilities[31],5)
 console.log('IDC, ATR, barcode, SIU, cleanup and redaction fixtures passed')
+const methods=require('./methods.cjs')
+const symbols=[]
+const fake={proto:()=>null,call:key=>{symbols.push(key);return 1}}
+const instance=methods.session(fake,'RFIDCDev','f36ae6539aa742289be4ae3b7276bef6412d660a5e433feb7097ac1cd8e90661',n=>n,'ICCardReader')
+assert.equal(instance.run('open').opened,true)
+instance.run('version')
+instance.run('status')
+instance.run('close')
+assert.deepEqual(symbols,['hOpenLogicDevice','iGetVersionInfo','iGetDevStatus','vCloseLogicDevice'])
+assert.throws(()=>instance.run('unknown'))

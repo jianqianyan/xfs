@@ -33,4 +33,4 @@ npm.cmd start
 
 操作步骤见 [使用说明](使用说明.txt)。在装有匹配驱动的空闲开发机上执行 `npm run test:drivers` 可重新生成本机报告，逐项记录导出定位和实际调用。该命令及导航测试会打开逻辑实例并读取状态。请勿在业务进行中运行。
 
-XFS 封装使用 `window.terminal.status(id, logicalName, operation)`。operation 仅允许 status、caps 和 read。read 仅接受身份证、IC 卡和扫码器。系统 A4 测试打印单独通过 `window.terminal.printTest()` 打开打印对话框。XFS 读取仅返回检查摘要。
+设备测试和业务页共用 [JS API](JS-API.md)。

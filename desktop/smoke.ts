@@ -1,34 +1,53 @@
 import type {WebContents} from 'electron'
 
-// Only invoked by the hidden --smoke --navigation test.
+// This test never initiates a real read, scan or print.
 export async function checkNavigation(web:WebContents){
   await web.executeJavaScript(`(async()=>{
+    const el=selector=>document.querySelector(selector)
     const wait=async test=>{
       for(let i=0;i<400;i++){
         if(test())return
-        await new Promise(resolve=>setTimeout(resolve,50))
+        await new Promise(resolve=>setTimeout(resolve,25))
       }
-      throw Error('Navigation timeout')
+      throw Error('Navigation timeout '+document.body.innerText.slice(0,350))
     }
-    const el=selector=>document.querySelector(selector)
-    const click=selector=>el(selector).click()
-    if(!el('#business-home')||el('article'))throw Error('Unexpected startup page')
-    click('nav button:last-child')
-    await wait(()=>el('article')&&!el('.modes button').disabled)
-    for(const [index,selector] of [[3,'article button.primary'],[2,'article select'],[1,'article details']]){
-      click('.modes button:nth-child('+index+')')
-      await wait(()=>el('.modes button:nth-child('+index+')').getAttribute('aria-pressed')==='true' && document.querySelectorAll(selector).length===5&&!el('.modes button').disabled)
-      if(index===2&&document.querySelectorAll('article .found button').length!==13)throw Error('Missing XFS actions')
-      if(index===1){
-        click('.tools button.primary')
-        await wait(()=>document.querySelectorAll('article .method-result').length>=19&&document.querySelectorAll('article .method-group').length===5&&!el('.modes button').disabled)
-      }
-      if(index===3){
-        click('article button.primary')
-        await wait(()=>el('pre').textContent.includes('MOCK-ID-001'))
-      }
+    const click=async selector=>{
+      const button=el(selector)
+      if(!button||button.disabled)throw Error('Button unavailable '+selector)
+      button.click()
+      await Promise.resolve()
+      await wait(()=>!el('nav button').disabled)
     }
-    click('nav button:first-child')
-    await wait(()=>el('#business-home')&&!el('article'))
+    const action=async(name,expectResponse=true)=>{
+      await click('[data-action="'+name+'"]')
+      await wait(()=>el('[data-response]'))
+      const r=JSON.parse(el('[data-response]').textContent)
+      if(r.action!==name||r.responded!==expectResponse)throw Error(JSON.stringify(r).slice(0,250))
+      return r.data
+    }
+    if(!el('#business-home')||el('#device-test'))throw Error('Unexpected startup page')
+    await click('nav button:last-child')
+    await wait(()=>el('[data-device]')&&!el('nav button').disabled)
+    await click('[data-mode=mock]')
+    if((await action('read')).documentNo!=='MOCK-ID-001')throw Error('Mock result')
+    await action('offline')
+    await action('read',false)
+    await action('restore')
+    await click('[data-mode=xfs]')
+    if(!el('select')||!el('[data-action=read]'))throw Error('Missing XFS actions')
+    await click('[data-mode=direct]')
+    for(let i=0;i<5;i++){
+      await click('[data-device="'+i+'"]')
+      const feature=['read','read','scan','printTest','status'][i]
+      if(!el('[data-action="'+feature+'"]'))throw Error('Missing '+feature)
+      for(const key of ['open','version','status','close']){
+        const d=await action(key)
+        if(d.calls.length!==1||d.opened!==(key!=='close'))throw Error(JSON.stringify(d))
+      }
+      const d=await action('status')
+      if(d.opened||d.calls.length!==3)throw Error('Temporary session did not close')
+    }
+    await click('nav button:first-child')
+    await wait(()=>el('#business-home')&&!el('#device-test'))
   })()`)
 }

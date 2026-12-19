@@ -37,3 +37,15 @@ test('reject unknown XFS actions, unsupported reads and mismatched aliases',asyn
   await assert.rejects(api.status(4,'SIU','read'),/无效/)
   await assert.rejects(api.status(0,'BCR','read'),/无效/)
 })
+
+import {createSdk} from '../desktop/sdk'
+test('named device calls enforce device-specific actions',async()=>{
+  const sdk=createSdk(async()=>'test dialog')
+  for(const [id,action] of [[-1,'status'],[0,'scan'],[4,'read'],[1,'printTest'],[2,'unknown']] as const){
+    await assert.rejects(sdk.call(id,action))
+  }
+  assert.equal(await sdk.call(3,'printTest'),'test dialog')
+  assert.equal((await sdk.call(2,'close')).opened,false)
+  await assert.rejects(sdk.call(2,'scan','IDCARDREADER'))
+  sdk.dispose()
+})

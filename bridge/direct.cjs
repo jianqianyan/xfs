@@ -19,7 +19,7 @@ function version(file){
   const offset=buf.indexOf(Buffer.from('bd04effe','hex'))
   return offset<0?'未知':[10,8,14,12].map(n=>buf.readUInt16LE(offset+n)).join('.')
 }
-function inspect(name){
+async function inspect(name){
   if(process.arch!=='ia32'||!Object.hasOwn(targets,name))throw Error('无效的进程架构或设备')
   const kernel=k.load('kernel32.dll')
   kernel.func('uint32_t __stdcall SetErrorMode(uint32_t)')(0x8003)
@@ -38,6 +38,22 @@ function inspect(name){
   const h=load(file,null,0xd00)
   if(!h)throw Error('驱动加载失败，请检查 32 位依赖与 Dunite')
   try{
+    const labels={RFIDCDev:process.argv[4]==='ICCardReader'?'ICCardReader':'IDCARDREADER',BarcodeScannerDev:'BCR',IOSignalCtrBoardDev:'SIU',SysPrinterDev:'A4Printer'}
+    if(['--methods','--session'].includes(process.argv[3])&&!identity){
+      const session=require('./methods.cjs').session(k,name,hash,key=>lookup(h,key),labels[name])
+      if(process.argv[3]==='--methods')return session.run('all')
+      try{
+        await new Promise(resolve=>{
+          process.once('disconnect',resolve)
+          process.on('message',action=>{
+            if(!process.connected)return
+            try{process.send({data:session.run(action)})}
+            catch(error){process.send({error:String(error)})}
+          })
+        })
+      }finally{session.close()}
+      return
+    }
     const inventory=require('./exports.cjs')
     const symbols=inventory(file,key=>lookup(h,key))
     const names=targets[name]
@@ -56,10 +72,6 @@ function inspect(name){
       if(rc!==2721)throw Error('iGetDllVersion 返回 '+rc)
       automatic.push({key:'iGetDllVersion',rc,guardOnly:true})
       detail='空参数检查返回 2721（符合预期）'
-    }
-    const labels={RFIDCDev:process.argv[4]==='ICCardReader'?'ICCardReader':'IDCARDREADER',BarcodeScannerDev:'BCR',IOSignalCtrBoardDev:'SIU',SysPrinterDev:'A4Printer'}
-    if(process.argv[3]==='--methods' && !identity){
-      return {name,logical:labels[name],calls:require('./methods.cjs')(k,name,hash,key=>lookup(h,key),labels[name])}
     }
     const components=[]
     if(identity){
@@ -81,6 +93,11 @@ function inspect(name){
     return {name,file,hash,automatic,symbols,components,version:version(file),names,detail,msxfs:!!moduleHandle('msxfs.dll')}
   }finally{kernel.func('int __stdcall FreeLibrary(void *)')(h)}
 }
-try{console.log(JSON.stringify(inspect(process.argv[2])))}
-catch(e){console.log(JSON.stringify({error:String(e)}));process.exitCode=1}
-
+inspect(process.argv[2]).then(result=>{
+  if(result)console.log(JSON.stringify(result))
+}).catch(error=>{
+  const message={error:String(error)}
+  if(process.connected)process.send(message,()=>process.disconnect())
+  else console.log(JSON.stringify(message))
+  process.exitCode=1
+})

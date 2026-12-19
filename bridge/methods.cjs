@@ -5,7 +5,7 @@ const expected={
   RFIDCDev:'f36ae6539aa742289be4ae3b7276bef6412d660a5e433feb7097ac1cd8e90661',
   IOSignalCtrBoardDev:'102fe296b1b7a6de0cbeb91df710a79f49262acd8f51a231a624870621a85b61'
 }
-module.exports=function methods(k,name,hash,lookup,logical){
+function session(k,name,hash,lookup,logical){
   if(hash!==expected[name]||process.arch!=='ia32')throw Error('未核对的驱动版本')
   const calls=[]
   function invoke(result,key,...args){
@@ -16,40 +16,69 @@ module.exports=function methods(k,name,hash,lookup,logical){
     calls.push({key,rc:result==='void *'?!!value:result==='void'?'returned':value})
     return value
   }
-  const out=Buffer.alloc(65536),error=Buffer.alloc(65536)
+
   const printer=name==='SysPrinterDev'
-  let handle
-  if(printer){
-    const slot=Buffer.alloc(4)
-    invoke('int32_t','iCreateInstance',slot)
-    handle=slot.readUInt32LE()?BigInt(slot.readUInt32LE()):null
-  }else{
-    const label=Buffer.alloc(256)
-    label.write(logical,'ascii')
-    handle=invoke('void *','hOpenLogicDevice',label)
-  }
-  if(!handle||handle===4294967295n)return calls
-  try{
+  const closeKey=printer?'vDestroyInstance':name==='IOSignalCtrBoardDev'?'vCloseLigicDevice':'vCloseLogicDevice'
+  let handle=null
+  function open(){
+    if(handle)throw Error('实例已经打开')
     if(printer){
-      invoke('int32_t','iGetDllVersion',handle,out)
-      calls.at(-1).outputWritten=out.some(Boolean)
-      out.fill(0)
-      invoke('int32_t','iGetStatus',handle,out)
-      calls.at(-1).outputWritten=out.some(Boolean)
-    }else if(name==='RFIDCDev'){
-      invoke('int32_t','iGetVersionInfo',handle,out,error)
-      calls.at(-1).outputWritten=out.some(Boolean)
-      error.fill(0);out.fill(0)
-      invoke('int32_t','iGetDevStatus',handle,out,error)
-      calls.at(-1).errorWords=[0,4,8,12].map(i=>error.readUInt32LE(i))
-    }else if(name==='IOSignalCtrBoardDev'){
-      invoke('int32_t','iGetVersion',handle,out)
-      calls.at(-1).outputWritten=out.some(Boolean)
-      out.fill(0)
-      invoke('int32_t','iGetIODevStatus',handle,out,error)
-    }else invoke('int32_t','iGetStatus2',handle,error)
-  }finally{
-    invoke('void',printer?'vDestroyInstance':name==='IOSignalCtrBoardDev'?'vCloseLigicDevice':'vCloseLogicDevice',handle)
+      const slot=Buffer.alloc(4)
+      invoke('int32_t','iCreateInstance',slot)
+      handle=slot.readUInt32LE()?BigInt(slot.readUInt32LE()):null
+    }else{
+      const label=Buffer.alloc(256)
+      label.write(logical,'ascii')
+      handle=invoke('void *','hOpenLogicDevice',label)
+    }
+    if(!handle||handle===4294967295n){
+      handle=null
+      throw Error('未取得实例 '+JSON.stringify(calls.at(-1)))
+    }
   }
-  return calls
+  function close(){
+    if(!handle)return
+    const current=handle
+    handle=null
+    invoke('void',closeKey,current)
+  }
+  function query(action){
+    const out=Buffer.alloc(65536),error=Buffer.alloc(65536)
+    const isVersion=action==='version'
+    if(printer){
+      invoke('int32_t',isVersion?'iGetDllVersion':'iGetStatus',handle,out)
+    }else if(name==='RFIDCDev'){
+      invoke('int32_t',isVersion?'iGetVersionInfo':'iGetDevStatus',handle,out,error)
+    }else if(name==='IOSignalCtrBoardDev'){
+      if(isVersion)invoke('int32_t','iGetVersion',handle,out)
+      else invoke('int32_t','iGetIODevStatus',handle,out,error)
+    }else if(isVersion){
+      invoke('int32_t','iGetVersion',out)
+      const end=out.indexOf(0)
+      if(end>0&&end<128)calls.at(-1).version=out.toString('utf8',0,end)
+    }else invoke('int32_t','iGetStatus2',handle,error)
+    const call=calls.at(-1)
+    call.outputWritten=out.some(Boolean)
+    if(error.some(Boolean))call.errorWords=[0,4,8,12].map(i=>error.readUInt32LE(i))
+    if(isVersion&&name==='IOSignalCtrBoardDev'&&call.rc===0){
+      const text=out.toString('ascii',0,64).split(String.fromCharCode(0))[0]
+      if(/^[Vv]?[0-9.]{3,32}$/.test(text))call.version=text
+    }
+  }
+  return {close,run(action){
+    calls.length=0
+    if(action==='open')open()
+    else if(action==='close')close()
+    else if(['version','status','all'].includes(action)){
+      const temporary=!handle
+      if(temporary)open()
+      try{
+        if(action!=='status')query('version')
+        if(action!=='version')query('status')
+      }finally{if(temporary)close()}
+    }else throw Error('未知方法')
+    return {name,logical,action,opened:!!handle,calls:[...calls]}
+  }}
 }
+module.exports=(...args)=>session(...args).run('all').calls
+module.exports.session=session
