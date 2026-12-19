@@ -87,12 +87,14 @@ function session(k,name,hash,lookup,logical){
       const call={key:action,rc}
       if(error.some(Boolean))call.errorWords=[0,4,8,12].map(i=>error.readUInt32LE(i))
       if(!init){
-        // Never return contents, including in errors, logs and reports.
-        call.segmentBytes=[1,129,257].map(offset=>{
-          const end=track.subarray(offset,offset+128).indexOf(0)
-          return end<0?128:end
+        // Preserve embedded zeros and padding, excluding the input format byte.
+        const slots=[1,129,257].map(offset=>track.subarray(offset,offset+128))
+        call.rawHex=slots.map(slot=>slot.toString('hex'))
+        call.segmentBytes=slots.map(slot=>{
+          const end=slot.indexOf(0)
+          return end<0?slot.length:end
         })
-        call.outputWritten=call.segmentBytes.some(Boolean)
+        call.outputWritten=slots.some(slot=>slot.some(Boolean))
       }
       calls.push(call)
     }finally{
@@ -114,7 +116,7 @@ function session(k,name,hash,lookup,logical){
         if(action!=='version')query('status')
       }finally{if(temporary)close()}
     }else throw Error('未知方法')
-    return {name,logical,action,opened:!!handle,calls:[...calls]}
+    return {name,logical,action,opened:!!handle,calls:calls.splice(0)}
   }}
 }
 module.exports=(...args)=>session(...args).run('all').calls

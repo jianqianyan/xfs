@@ -119,3 +119,16 @@ test('directory overrides persist, reject invalid paths and fall back independen
   fs.unlinkSync(path.join(manual,'DevBaseDll.dll'))
   assert.equal(locations(config,roots).get().dunite.dir,dunite)
 })
+
+test('raw ID segments stay out of shared history and logs',async()=>{
+  const {api}=fixture()
+  api.idCard.iReadTrack=async()=>({
+    responded:true,mode:'direct',device:'idCard',action:'iReadTrack',elapsedMs:1,
+    data:{opened:false,calls:[{key:'iReadTrack',rc:0,rawHex:['abcdef','00','00']}]}
+  })
+  const grg=createGrgController(api)
+  const reply=await grg.idCard.iReadTrack()
+  assert.ok(reply.responded)
+  assert.equal(reply.data.calls[0].rawHex?.[0],'abcdef')
+  assert.doesNotMatch(JSON.stringify([grg.results,grg.logs.value]),/rawHex|abcdef/)
+})

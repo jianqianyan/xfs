@@ -26,12 +26,17 @@ const reader=methods.session({proto:s=>s,call(key,proto,h,arg){
   assert.equal(arg[0],245)
   saved=arg
   arg.write('test-only',1)
+  arg[130]=0xff
+  arg[384]=0x80
   return 0
 }},'RFIDCDev','f36ae6539aa742289be4ae3b7276bef6412d660a5e433feb7097ac1cd8e90661',n=>n,'IDCARDREADER')
 assert.equal(reader.run('iInit').opened,true)
 const data=reader.run('iReadTrack')
 assert.deepEqual(data.calls[0].segmentBytes,[9,0,0])
-assert.equal(JSON.stringify(data).includes('test-only'),false)
+const [first,second,third]=data.calls[0].rawHex
+assert.equal(first,Buffer.from('test-only').toString('hex').padEnd(256,'0'))
+assert.equal(second,'00ff'.padEnd(256,'0'))
+assert.equal(third,'80'.padStart(256,'0'))
 assert.equal(saved.some(Boolean),false)
 assert.equal(reader.run('close').opened,false)
 assert.equal(reader.run('iReadTrack').opened,false)

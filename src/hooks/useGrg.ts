@@ -35,7 +35,11 @@ export function createGrgController(api:GrgApi){
       }
       if(result.responded&&'opened' in result.data)opened[device]=result.data.opened
       if(!result.responded&&action!=='inspect')opened[device]=false
-      results[key]=result
+      // Keep raw bytes only in the direct return value, never the shared history.
+      if(action==='iReadTrack'&&result.responded&&'calls' in result.data){
+        const calls=result.data.calls.map(({rawHex,...summary})=>summary)
+        results[key]={...result,data:{...result.data,calls}}
+      }else results[key]=result
       const detail=!result.responded?result.error:'calls' in result.data?
         result.data.calls.map(c=>c.key+'='+c.rc).join(' / ')||result.data.message:result.data.version
       logs.value=[new Date().toLocaleTimeString()+' · '+key+' · '+detail+' · '+result.elapsedMs+' ms',...logs.value].slice(0,100)

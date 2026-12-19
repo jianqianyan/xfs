@@ -87,6 +87,6 @@ async function testReader(isReady: (rc: number) => boolean) {
 }
 ~~~
 
-单独调用 iReadTrack 会临时打开实例并在返回后关闭，不自动初始化。segmentBytes 记录三个缓冲区各自首个零字节前的长度，不能据此判断证件有效。响应和报告均不包含原始卡片内容。
+单独调用 iReadTrack 会临时打开实例并在返回后关闭，不自动初始化。segmentBytes 记录三个缓冲区各自首个零字节前的长度，不能据此判断证件有效。直接返回值中 data.calls.find(c => c.key === "iReadTrack")?.rawHex 包含三个 128 字节数据段的十六进制字符串，保留内嵌零字节和尾部补零，不含输入格式字节。全零不能证明读卡成功。原始字节可能含个人信息，请勿记录或上传。共享历史、日志和报告不含 rawHex。
 
 调用参数按本机 RFIDCDev 2.2.8.2 配套 SP 的调用方式推断，限匹配的 DLL 哈希。尚无厂商头文件确认参数或身份证字段格式。开发机可运行 npm run test:drivers -- --test-id 顺序采集两项诊断结果，该命令即使初始化返回非零也会尝试读取。默认批量检测不触发这两项。

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref,computed,onMounted,nextTick} from 'vue'
+import {ref,computed,onMounted,nextTick,watch} from 'vue'
 import {useGrg} from './hooks/useGrg'
 import {idOperations,type DeviceKey,type Operation} from '../desktop/devices'
 
@@ -26,7 +26,7 @@ const {devices,operations,results,busy,logs,pending}=grg
 const index=ref(0)
 const device=computed(()=>devices[index.value])
 const labels:Record<Operation,string>={
-  iInit:'初始化阅读器',iReadTrack:'读取数据摘要',inspect:'检测驱动',open:'打开实例',version:'查询驱动版本',status:'查询底层状态',close:'关闭实例'
+  iInit:'初始化阅读器',iReadTrack:'读取数据',inspect:'检测驱动',open:'打开实例',version:'查询驱动版本',status:'查询底层状态',close:'关闭实例'
 }
 const selected=ref<Operation>('inspect')
 const method=(action:Operation)=>device.value.key+'.'+action
@@ -37,9 +37,20 @@ function inspection(key:DeviceKey){
   const res=results[key+'.inspect']
   return res?.responded&&'version' in res.data?res.data:undefined
 }
+const rawHex=ref<string[]>()
+const revealed=ref(false)
+watch([index,selected,busy],()=>{
+  if(busy.value||index.value!==0||selected.value!=='iReadTrack'){
+    rawHex.value=undefined
+    revealed.value=false
+  }
+},{flush:'sync'})
 async function invoke(action:Operation){
   selected.value=action
-  if(action==='iInit'||action==='iReadTrack')await grg.idCard[action]()
+  if(action==='iReadTrack'){
+    const reply=await grg.idCard.iReadTrack()
+    if(reply.responded)rawHex.value=reply.data.calls.find(c=>c.key==='iReadTrack')?.rawHex
+  }else if(action==='iInit')await grg.idCard.iInit()
   else await grg[device.value.key][action]()
 }
 function save(){
@@ -98,7 +109,7 @@ onMounted(async()=>{
           {{result(action).responded?'已返回':'错误'}} · {{result(action).elapsedMs}} ms
         </button>
       </div>
-      <p v-if="index===0">iInit 自动打开实例。核对返回码后再用 iReadTrack 查看各段长度，暂不解析身份字段。测试结束请关闭实例。</p>
+      <p v-if="index===0">iInit 自动打开实例。核对返回码后再用 iReadTrack 查看各段长度和原始字节，暂不解析身份字段。测试结束请关闭实例。</p>
       <p v-if="index<2">身份证与 IC 卡共用驱动，请先关闭另一实例。状态查询不读取证件或卡片内容。</p>
       <p v-if="index===2">当前可查询扫码器版本和状态，尚未接入扫码指令。</p>
       <p v-if="index===3">当前可查询打印机版本和状态，不会发送打印任务。</p>
@@ -110,9 +121,16 @@ onMounted(async()=>{
       <pre v-if="waiting">等待驱动返回…</pre>
       <pre v-else-if="response" data-response :class="{failure:!response.responded}">{{JSON.stringify(response,null,2)}}</pre>
       <p v-else>点击左侧功能查看响应。</p>
+      <div v-if="rawHex&&response&&selected==='iReadTrack'&&!waiting" class="raw">
+        <button data-toggle-raw :aria-expanded="revealed" @click="revealed=!revealed">
+          {{revealed?'隐藏':'查看'}}原始数据 · rawHex
+        </button>
+        <p>每段 128 字节，含补零。可能含个人信息，不随报告导出。</p>
+        <pre v-if="revealed" data-raw>{{JSON.stringify({rawHex},null,2)}}</pre>
+      </div>
     </aside>
   </div>
-  <div class="bar"><h3>操作记录</h3><button :disabled="busy" @click="grg.clear()">清空记录</button></div>
+  <div class="bar"><h3>操作记录</h3><button :disabled="busy" @click="rawHex=undefined;revealed=false;grg.clear()">清空记录</button></div>
   <pre class="log">{{logs.join('\n')||'暂无记录'}}</pre>
 </main>
 </template>
@@ -138,6 +156,7 @@ aside{background:#112e41;color:white;align-self:start;position:sticky;top:12px;m
 aside p,aside small{color:#accbd9}
 .example{display:block;color:#65e2c9;padding:14px 0;overflow-wrap:anywhere}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:390px;font:14px/1.65 Consolas,monospace;margin:0}
+.raw{margin-top:12px}.raw pre{max-height:240px;color:#65e2c9}
 .folder{flex:1;overflow-wrap:anywhere}
 summary{cursor:pointer}details{margin:12px 0}.log{max-height:150px}
 </style>

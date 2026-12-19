@@ -18,7 +18,7 @@ async function run(){
       for(const action of actions){
         const value=await sdk.call(id,action)
         if(value.calls.length!==1)throw Error(device.key+' '+action+' did not return exactly one call')
-        calls.push(...value.calls)
+        calls.push(...value.calls.map(({rawHex,...summary})=>summary))
       }
       attempts.push({device:device.label,dll,logical:device.logical,calls})
     }

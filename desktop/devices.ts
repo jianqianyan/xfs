@@ -17,6 +17,7 @@ export interface DriverCall{
   outputWritten?:boolean
   errorWords?:number[]
   segmentBytes?:number[]
+  rawHex?:string[]
   version?:string
 }
 export interface NativeResult{

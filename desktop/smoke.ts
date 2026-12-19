@@ -42,7 +42,12 @@ export async function checkNavigation(web:WebContents,testId=false){
         if(!init.opened||init.calls.at(-1)?.key!=='iInit')throw Error('ID init failed to return')
         const read=await action('iReadTrack')
         if(!read.opened||read.calls.length!==1||read.calls[0].segmentBytes?.length!==3)throw Error('ID read failed to return')
+        if(read.calls[0].rawHex||el('[data-raw]'))throw Error('Raw data visible by default')
+        await click('[data-toggle-raw]')
+        const slots=JSON.parse(el('[data-raw]').textContent).rawHex
+        if(slots.length!==3||slots.some(s=>!/^[0-9a-f]{256}$/.test(s)))throw Error('Invalid raw segments')
         await action('close')
+        if(el('[data-toggle-raw]'))throw Error('Raw data still visible')
       }
       const report=await action('inspect')
       if(report.msxfs||!report.symbols.entries.length)throw Error('Driver check failed')
