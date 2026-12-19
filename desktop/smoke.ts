@@ -27,6 +27,10 @@ export async function checkNavigation(web:WebContents,testId=false){
     if(!el('#business-home')||el('#device-test'))throw Error('Unexpected startup page')
     await click('nav button:last-child')
     await wait(()=>el('[data-device]')&&!el('nav button').disabled)
+    await wait(()=>el('[data-paths]'))
+    await click('[data-paths] summary')
+    if(document.querySelectorAll('[data-paths] button').length!==4)throw Error('Missing directory controls')
+    if(!el('[data-paths] small').textContent.trim())throw Error('Missing directory')
     for(let i=0;i<5;i++){
       await click('[data-device="'+i+'"]')
       if(document.querySelectorAll('[data-action]').length!==(i===0?7:5))throw Error('Unexpected buttons')

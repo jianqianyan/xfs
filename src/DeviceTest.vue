@@ -3,6 +3,24 @@ import {ref,computed,onMounted,nextTick} from 'vue'
 import {useGrg} from './hooks/useGrg'
 import {idOperations,type DeviceKey,type Operation} from '../desktop/devices'
 
+import type {Kind,Locations} from '../desktop/paths'
+const locations=ref<Locations|null>(null)
+const pathError=ref('')
+const changing=ref(false)
+const folders={driver:'设备驱动',dunite:'Dunite 依赖'}
+async function changePath(kind:Kind,action:'choose'|'reset'){
+  changing.value=true
+  pathError.value=''
+  try{
+    const next=await window.terminal.paths(kind,action)
+    if(!next)return
+    locations.value=next
+    grg.clear()
+    selected.value='inspect'
+    await grg.inspectAll()
+  }catch(e){pathError.value=e instanceof Error?e.message:String(e)}
+  finally{changing.value=false}
+}
 const grg=useGrg()
 const {devices,operations,results,busy,logs,pending}=grg
 const index=ref(0)
@@ -26,14 +44,16 @@ async function invoke(action:Operation){
 }
 function save(){
   const a=document.createElement('a')
-  const report={time:new Date(),mode:'direct',logs:logs.value,results,devices}
+  const report={time:new Date(),mode:'direct',paths:locations.value,logs:logs.value,results,devices}
   a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
   a.download='GRG-I64P-direct-report.json'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),10000)
 }
 onMounted(async()=>{
-  await grg.inspectAll()
+  const scan=grg.inspectAll()
+  locations.value=await window.terminal.paths()
+  await scan
   await nextTick()
   window.terminal.ready()
 })
@@ -47,6 +67,17 @@ onMounted(async()=>{
     <button :disabled="busy" @click="grg.release()">释放所有实例</button>
     <button :disabled="busy" @click="save">导出报告</button>
   </div>
+  <details v-if="locations" data-paths :open="!locations.driver.found||!locations.dunite.found">
+    <summary>驱动路径设置 · {{locations.driver.source}} / {{locations.dunite.source}}</summary>
+    <p>请先释放所有实例，只选择可信的厂商安装目录。更改后会清空当前记录并重新检测。</p>
+    <div class="row" v-for="(label,kind) in folders" :key="kind">
+      <div class="folder"><b>{{label}} · {{locations[kind].source}}</b>
+        <small>{{locations[kind].dir}}</small></div>
+      <button :disabled="busy||changing" @click="changePath(kind,'choose')">选择目录</button>
+      <button :disabled="busy||changing" @click="changePath(kind,'reset')">恢复自动</button>
+    </div>
+    <p v-if="pathError" class="error" role="alert">{{pathError}}</p>
+  </details>
   <div class="devices">
     <button v-for="(dev,i) in devices" :key="dev.key" :data-device="i" :data-loaded="!!inspection(dev.key)"
       :aria-pressed="index===i" :disabled="busy" @click="index=i;selected='inspect'">
@@ -107,5 +138,6 @@ aside{background:#112e41;color:white;align-self:start;position:sticky;top:12px;m
 aside p,aside small{color:#accbd9}
 .example{display:block;color:#65e2c9;padding:14px 0;overflow-wrap:anywhere}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:390px;font:14px/1.65 Consolas,monospace;margin:0}
+.folder{flex:1;overflow-wrap:anywhere}
 summary{cursor:pointer}details{margin:12px 0}.log{max-height:150px}
 </style>

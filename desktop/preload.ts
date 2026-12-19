@@ -1,3 +1,4 @@
+import type {Kind,Locations} from './paths'
 import {contextBridge,ipcRenderer} from 'electron'
 import type {DeviceApi,GrgApi} from './devices'
 
@@ -20,6 +21,6 @@ const grg:GrgApi={
   icCard:device(1),scanner:device(2),printer:device(3),sensors:device(4),
   release:()=>ipcRenderer.invoke('grg:release')
 }
-declare global {interface Window {grg:GrgApi;terminal:{ready():void}}}
+declare global {interface Window {grg:GrgApi;terminal:{ready():void;paths(kind?:Kind,action?:'choose'|'reset'):Promise<Locations|null>}}}
 contextBridge.exposeInMainWorld('grg',grg)
-contextBridge.exposeInMainWorld('terminal',{ready:()=>ipcRenderer.send('ready')})
+contextBridge.exposeInMainWorld('terminal',{ready:()=>ipcRenderer.send('ready'),paths:(kind?:Kind,action?:string)=>ipcRenderer.invoke('grg:paths',kind,action)})

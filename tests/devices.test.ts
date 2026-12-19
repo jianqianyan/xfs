@@ -87,3 +87,35 @@ test('ID reader hook keeps the session until close',async()=>{
   assert.equal(idCard.isOpen.value,false)
   assert.deepEqual(calls,['idCard.iInit','idCard.iReadTrack','idCard.close'])
 })
+
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {locations,bridgeEnv} from '../desktop/paths'
+
+test('directory overrides persist, reject invalid paths and fall back independently',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'grg-paths-'))
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  const config=path.join(root,'paths.json')
+  const roots={driver:[root],dunite:[root]}
+  const driver=path.join(root,'GRGDevDriver')
+  const dunite=path.join(root,'bin')
+  const manual=path.join(root,'自定义 路径')
+  for(const dir of [driver,dunite,manual])fs.mkdirSync(dir)
+  for(const dir of [driver,manual])fs.writeFileSync(path.join(dir,'RFIDCDev.dll'),'')
+  for(const dir of [dunite,manual])fs.writeFileSync(path.join(dir,'DevBaseDll.dll'),'')
+  const store=locations(config,roots)
+  assert.equal(store.get().driver.dir,driver)
+  assert.equal(store.get().dunite.dir,dunite)
+  assert.throws(()=>store.save('driver',dunite))
+  assert.throws(()=>store.save('dunite',driver))
+  store.save('driver',manual)
+  store.save('dunite',manual)
+  const reload=locations(config,roots)
+  assert.equal(bridgeEnv(reload.get()).GRG_DRIVER_DIR,manual)
+  assert.equal(bridgeEnv(reload.get()).GRG_DUNITE_DIR,manual)
+  assert.equal(reload.save('driver').driver.dir,driver)
+  assert.equal(reload.get().dunite.dir,manual)
+  fs.unlinkSync(path.join(manual,'DevBaseDll.dll'))
+  assert.equal(locations(config,roots).get().dunite.dir,dunite)
+})

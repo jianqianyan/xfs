@@ -1,7 +1,7 @@
 {
   "name": "terminal-console",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.5.2",
   "main": "out/main.js",
   "scripts": {
     "build": "vue-tsc --noEmit && tsc -p desktop && vite build",
@@ -38,6 +38,7 @@
       "out/sdk.js",
       "out/devices.js",
       "out/bridge.js",
+      "out/paths.js",
       "out/smoke.js",
       "dist/**"
     ],
