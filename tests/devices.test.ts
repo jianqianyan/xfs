@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createSdk} from '../desktop/sdk'
 import {createGrgController} from '../src/hooks/useGrg'
-import {devices,operations,type GrgApi} from '../desktop/devices'
+import {devices,operations,idOperations,type GrgApi} from '../desktop/devices'
 
 test('direct entry rejects unknown operations and never falls back',async()=>{
   const sdk=createSdk()
@@ -10,6 +10,7 @@ test('direct entry rejects unknown operations and never falls back',async()=>{
     await assert.rejects(sdk.call(0,action),/不支持/)
   }
   await assert.rejects(sdk.call(-1,'open'),/未知设备/)
+  for(const op of ['iInit','iReadTrack'])await assert.rejects(sdk.call(1,op),/不支持/)
   const closed=await sdk.call(2,'close')
   assert.deepEqual('calls' in closed&&closed.calls,[])
   sdk.dispose()
@@ -18,14 +19,14 @@ test('direct entry rejects unknown operations and never falls back',async()=>{
 function fixture(){
   let running=false
   const calls:string[]=[]
-  const deviceApis=Object.fromEntries(devices.map(({key})=>[key,Object.fromEntries(operations.map(op=>[op,async()=>{
+  const deviceApis=Object.fromEntries(devices.map(({key})=>[key,Object.fromEntries((key==='idCard'?idOperations:operations).map(op=>[op,async()=>{
     if(running)throw Error('concurrent request')
     running=true
     calls.push(key+'.'+op)
     await new Promise(resolve=>setTimeout(resolve,1))
     running=false
     if(key==='idCard'&&op==='version')throw Error('test error')
-    return {responded:true,action:op,device:key,mode:'direct',elapsedMs:1,data:op==='inspect'?{version:'1.0'}:{opened:op==='open',calls:[]}}
+    return {responded:true,action:op,device:key,mode:'direct',elapsedMs:1,data:op==='inspect'?{version:'1.0'}:{opened:['open','iInit','iReadTrack'].includes(op),calls:[]}}
   }]))]))
   const api={...deviceApis,release:async()=>{calls.push('release')}} as GrgApi
   return {api,calls}
@@ -74,4 +75,15 @@ test('shared hook disposes only after the last Vue scope closes',async()=>{
     assert.equal(calls.at(-1),'release')
     assert.equal(hook.scanner.isOpen.value,false)
   }finally{first.stop();second.stop();Reflect.deleteProperty(globalThis,'window')}
+})
+
+test('ID reader hook keeps the session until close',async()=>{
+  const {api,calls}=fixture()
+  const {idCard}=createGrgController(api)
+  await idCard.iInit()
+  assert.equal(idCard.isOpen.value,true)
+  await idCard.iReadTrack()
+  await idCard.close()
+  assert.equal(idCard.isOpen.value,false)
+  assert.deepEqual(calls,['idCard.iInit','idCard.iReadTrack','idCard.close'])
 })

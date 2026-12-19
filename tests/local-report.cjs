@@ -12,7 +12,10 @@ async function run(){
       const dll=report.name
       modules.set(dll,{dll,version:report.version,msxfs:report.msxfs,entries:report.symbols.entries})
       const calls=[]
-      for(const action of ['open','version','status','close']){
+      const actions=id===0&&process.argv.includes('--test-id')
+        ? ['open','version','status','iInit','iReadTrack','close']
+        : ['open','version','status','close']
+      for(const action of actions){
         const value=await sdk.call(id,action)
         if(value.calls.length!==1)throw Error(device.key+' '+action+' did not return exactly one call')
         calls.push(...value.calls)

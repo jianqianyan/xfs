@@ -7,13 +7,16 @@ export const devices=[
 ] as const
 export const operations=['inspect','open','version','status','close'] as const
 export type DeviceKey=typeof devices[number]['key']
-export type Operation=typeof operations[number]
+export const idOperations=['inspect','open','iInit','version','status','iReadTrack','close'] as const
+export type CommonOperation=typeof operations[number]
+export type Operation=typeof idOperations[number]
 export type NativeAction=Exclude<Operation,'inspect'>
 export interface DriverCall{
   key:string
   rc:boolean|number|string
   outputWritten?:boolean
   errorWords?:number[]
+  segmentBytes?:number[]
   version?:string
 }
 export interface NativeResult{
@@ -34,5 +37,5 @@ export type ResultData<A extends Operation>=A extends 'inspect'?Inspection:Nativ
 export type Reply<A extends Operation=Operation>={
   mode:'direct';device:DeviceKey;action:A;elapsedMs:number
 }&({responded:true;data:ResultData<A>}|{responded:false;error:string})
-export type DeviceApi={ [A in Operation]:()=>Promise<Reply<A>> }
-export type GrgApi=Record<DeviceKey,DeviceApi>&{release:()=>Promise<void>}
+export type DeviceApi<A extends Operation=CommonOperation>={ [K in A]:()=>Promise<Reply<K>> }
+export type GrgApi=Record<DeviceKey,DeviceApi>&{idCard:DeviceApi<Operation>;release:()=>Promise<void>}

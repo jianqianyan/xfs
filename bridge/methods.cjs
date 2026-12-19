@@ -65,10 +65,47 @@ function session(k,name,hash,lookup,logical){
       if(/^[Vv]?[0-9.]{3,32}$/.test(text))call.version=text
     }
   }
+  // RFIDCDev 2.2.8.2 only. Mirror the x86 CRTRF provider's fixed call shapes.
+  // No caller-supplied native flags, pointers or buffer sizes.
+  function idOperation(action){
+    if(name!=='RFIDCDev'||logical!=='IDCARDREADER')throw Error('仅支持身份证阅读器')
+    const fn=lookup(action)
+    if(!fn)throw Error('驱动没有导出 '+action)
+    const init=action==='iInit'
+    const signature=init
+      ? 'int32_t __stdcall GrgIdInit(void *, int32_t, void *)'
+      : 'int32_t __stdcall GrgIdReadTrack(void *, void *, void *)'
+    const proto=k.proto(signature)
+    const temporary=!handle&&!init
+    if(!handle)open()
+    const error=Buffer.alloc(4096)
+    const track=Buffer.alloc(4096)
+    try{
+      // The SP sets the format byte and supplies three 128-byte slots.
+      track[0]=0xf5
+      const rc=k.call(fn,proto,handle,init?1:track,error)
+      const call={key:action,rc}
+      if(error.some(Boolean))call.errorWords=[0,4,8,12].map(i=>error.readUInt32LE(i))
+      if(!init){
+        // Never return contents, including in errors, logs and reports.
+        call.segmentBytes=[1,129,257].map(offset=>{
+          const end=track.subarray(offset,offset+128).indexOf(0)
+          return end<0?128:end
+        })
+        call.outputWritten=call.segmentBytes.some(Boolean)
+      }
+      calls.push(call)
+    }finally{
+      track.fill(0)
+      error.fill(0)
+      if(temporary)close()
+    }
+  }
   return {close,run(action){
     calls.length=0
     if(action==='open')open()
     else if(action==='close')close()
+    else if(action==='iInit'||action==='iReadTrack')idOperation(action)
     else if(['version','status','all'].includes(action)){
       const temporary=!handle
       if(temporary)open()

@@ -29,7 +29,7 @@ export function createSdk(){
     const proc=child
     try{
       const data=await new Promise<NativeResult>((resolve,reject)=>{
-        const timeout=setTimeout(()=>{fail(Error('驱动响应超时'));proc.kill()},10000)
+        const timeout=setTimeout(()=>{fail(Error('驱动响应超时'));proc.kill()},op==='iInit'||op==='iReadTrack'?30000:10000)
         function cleanup(){
           clearTimeout(timeout)
           proc.off('message',reply)
@@ -58,7 +58,8 @@ export function createSdk(){
     running=true
     try{
       if(action==='inspect')return await direct(id)
-      if(action==='open'||action==='close'||action==='version'||action==='status'){
+      if(action==='open'||action==='close'||action==='version'||action==='status'||
+        (id===0&&(action==='iInit'||action==='iReadTrack'))){
         if(action!=='close'&&id<2&&children.has(1-id))throw Error('身份证和 IC 卡共用 RFIDCDev，请先关闭另一实例')
         return await native(id,action)
       }

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import {ref,computed,onMounted,nextTick} from 'vue'
 import {useGrg} from './hooks/useGrg'
-import type {DeviceKey,Operation} from '../desktop/devices'
+import {idOperations,type DeviceKey,type Operation} from '../desktop/devices'
 
 const grg=useGrg()
 const {devices,operations,results,busy,logs,pending}=grg
 const index=ref(0)
 const device=computed(()=>devices[index.value])
 const labels:Record<Operation,string>={
-  inspect:'检测驱动',open:'打开实例',version:'查询驱动版本',status:'查询底层状态',close:'关闭实例'
+  iInit:'初始化阅读器',iReadTrack:'读取数据摘要',inspect:'检测驱动',open:'打开实例',version:'查询驱动版本',status:'查询底层状态',close:'关闭实例'
 }
 const selected=ref<Operation>('inspect')
 const method=(action:Operation)=>device.value.key+'.'+action
@@ -21,7 +21,8 @@ function inspection(key:DeviceKey){
 }
 async function invoke(action:Operation){
   selected.value=action
-  await grg[device.value.key][action]()
+  if(action==='iInit'||action==='iReadTrack')await grg.idCard[action]()
+  else await grg[device.value.key][action]()
 }
 function save(){
   const a=document.createElement('a')
@@ -58,7 +59,7 @@ onMounted(async()=>{
     <section>
       <h3>{{device.label}}</h3>
       <p>{{device.driver}}.dll · {{device.logical}}</p>
-      <div class="row" v-for="action in operations" :key="action">
+      <div class="row" v-for="action in (index===0?idOperations:operations)" :key="action">
         <button class="action" :data-action="action" :disabled="busy" :aria-pressed="selected===action" @click="invoke(action)">
           {{labels[action]}} <code>{{action}}()</code>
         </button>
@@ -66,6 +67,7 @@ onMounted(async()=>{
           {{result(action).responded?'已返回':'错误'}} · {{result(action).elapsedMs}} ms
         </button>
       </div>
+      <p v-if="index===0">iInit 自动打开实例。核对返回码后再用 iReadTrack 查看各段长度，暂不解析身份字段。测试结束请关闭实例。</p>
       <p v-if="index<2">身份证与 IC 卡共用驱动，请先关闭另一实例。状态查询不读取证件或卡片内容。</p>
       <p v-if="index===2">当前可查询扫码器版本和状态，尚未接入扫码指令。</p>
       <p v-if="index===3">当前可查询打印机版本和状态，不会发送打印任务。</p>

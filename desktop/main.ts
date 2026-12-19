@@ -31,7 +31,7 @@ app.whenReady().then(async()=>{
       if(process.argv.includes('--navigation')){
         try{
           const {checkNavigation}=await import('./smoke')
-          await checkNavigation(win.webContents)
+          await checkNavigation(win.webContents,process.argv.includes('--test-id'))
           app.exit(0)
         }catch(error){console.error(error);app.exit(3)}
         return

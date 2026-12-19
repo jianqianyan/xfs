@@ -65,5 +65,28 @@ async function checkCardReader() {
 - grg.results['scanner.status'] 保留该方法最近一次结果，grg.logs.value 保留最多 100 条记录。grg.clear() 清空记录。
 - 同一窗口下的组件共享 Hook。最后一个使用者销毁时自动释放。KeepAlive 页面只停用而未销毁时，如果不需要保留实例，请自行调用对应 close()。grg.release() 释放全部实例，会影响其他使用者。
 - responded 为 false 时读取 error。为 true 时检查 data.calls 的 key、rc、errorWords 和 outputWritten。rc 含义取决于厂商，不要把 responded、非空句柄或进程退出码当成业务成功。elapsedMs 是本次调用耗时。
-- 直连签名来自特定驱动版本的本机验证。驱动哈希不匹配会拒绝原生方法调用。无模拟数据、XFS 或系统打印回退。未确认的读证、读卡、扫码和打印没有公开业务方法。
+- 直连签名来自特定驱动版本的本机验证。驱动哈希不匹配会拒绝原生方法调用。无模拟数据、XFS 或系统打印回退。暂不提供身份字段解析、IC 卡读取、扫码或打印业务方法。
 - 实际使用示例在 src/DeviceTest.vue。Hook 源码在 src/hooks/useGrg.ts，数据类型在 desktop/devices.ts。
+
+## 身份证阅读器联调
+
+仅在空闲测试机上使用。iInit 自动打开并保留实例，即使返回码非零也应关闭。请按厂商定义核对初始化返回码，再决定是否读取。
+
+~~~ts
+const { idCard } = useGrg()
+async function testReader(isReady: (rc: number) => boolean) {
+  try {
+    const init = await idCard.iInit()
+    if (!init.responded) return init
+    const rc = init.data.calls.find(c => c.key === 'iInit')?.rc
+    if (typeof rc !== 'number' || !isReady(rc)) return init
+    return await idCard.iReadTrack()
+  } finally {
+    await idCard.close()
+  }
+}
+~~~
+
+单独调用 iReadTrack 会临时打开实例并在返回后关闭，不自动初始化。segmentBytes 记录三个缓冲区各自首个零字节前的长度，不能据此判断证件有效。响应和报告均不包含原始卡片内容。
+
+调用参数按本机 RFIDCDev 2.2.8.2 配套 SP 的调用方式推断，限匹配的 DLL 哈希。尚无厂商头文件确认参数或身份证字段格式。开发机可运行 npm run test:drivers -- --test-id 顺序采集两项诊断结果，该命令即使初始化返回非零也会尝试读取。默认批量检测不触发这两项。

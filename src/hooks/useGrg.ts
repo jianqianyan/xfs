@@ -26,7 +26,9 @@ export function createGrgController(api:GrgApi){
       const start=Date.now()
       let result:Reply<A>
       try{
-        const call=api[device][action] as ()=>Promise<Reply<A>>
+        const methods=api[device] as Partial<Record<Operation,()=>Promise<Reply>>>
+        const call=methods[action] as (()=>Promise<Reply<A>>)|undefined
+        if(!call)throw Error('设备不支持该方法')
         result=await call()
       }catch(error){
         result={mode:'direct',device,action,responded:false,error:String(error),elapsedMs:Date.now()-start}
@@ -60,7 +62,11 @@ export function createGrgController(api:GrgApi){
   const inspectAll=()=>Promise.all(devices.map(d=>invoke(d.key,'inspect')))
   const checkAll=()=>Promise.all(devices.flatMap(d=>[invoke(d.key,'version'),invoke(d.key,'status')]))
   return {
-    idCard:bind('idCard'),icCard:bind('icCard'),scanner:bind('scanner'),
+    idCard:{
+      ...bind('idCard'),
+      iInit:()=>invoke('idCard','iInit'),
+      iReadTrack:()=>invoke('idCard','iReadTrack')
+    },icCard:bind('icCard'),scanner:bind('scanner'),
     printer:bind('printer'),sensors:bind('sensors'),
     busy:readonly(busy),pending:readonly(pending),results:readonly(results),logs:readonly(logs),
     inspectAll,checkAll,clear,release,devices,operations

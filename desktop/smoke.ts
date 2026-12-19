@@ -1,6 +1,6 @@
 import type {WebContents} from 'electron'
 
-export async function checkNavigation(web:WebContents){
+export async function checkNavigation(web:WebContents,testId=false){
   await web.executeJavaScript(`(async()=>{
     const el=selector=>document.querySelector(selector)
     const wait=async test=>{
@@ -29,7 +29,17 @@ export async function checkNavigation(web:WebContents){
     await wait(()=>el('[data-device]')&&!el('nav button').disabled)
     for(let i=0;i<5;i++){
       await click('[data-device="'+i+'"]')
-      if(document.querySelectorAll('[data-action]').length!==5)throw Error('Unexpected buttons')
+      if(document.querySelectorAll('[data-action]').length!==(i===0?7:5))throw Error('Unexpected buttons')
+      for(const name of ['iInit','iReadTrack']){
+        if(!!el('[data-action="'+name+'"]')!==(i===0))throw Error('Unexpected '+name)
+      }
+      if(i===0&&${testId}){
+        const init=await action('iInit')
+        if(!init.opened||init.calls.at(-1)?.key!=='iInit')throw Error('ID init failed to return')
+        const read=await action('iReadTrack')
+        if(!read.opened||read.calls.length!==1||read.calls[0].segmentBytes?.length!==3)throw Error('ID read failed to return')
+        await action('close')
+      }
       const report=await action('inspect')
       if(report.msxfs||!report.symbols.entries.length)throw Error('Driver check failed')
       for(const key of ['open','version','status','close']){

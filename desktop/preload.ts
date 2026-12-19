@@ -12,7 +12,12 @@ function device(id:number):DeviceApi{
   }
 }
 const grg:GrgApi={
-  idCard:device(0),icCard:device(1),scanner:device(2),printer:device(3),sensors:device(4),
+  idCard:{
+    ...device(0),
+    iInit:()=>ipcRenderer.invoke('grg:call',0,'iInit'),
+    iReadTrack:()=>ipcRenderer.invoke('grg:call',0,'iReadTrack')
+  },
+  icCard:device(1),scanner:device(2),printer:device(3),sensors:device(4),
   release:()=>ipcRenderer.invoke('grg:release')
 }
 declare global {interface Window {grg:GrgApi;terminal:{ready():void}}}
